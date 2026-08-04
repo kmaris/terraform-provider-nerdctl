@@ -110,7 +110,9 @@ manifest attached to the GitHub release. Two repository secrets are
 required for releases: `GPG_PRIVATE_KEY` (ASCII-armored signing key) and
 `PASSPHRASE`. To publish on the Terraform Registry, add the key's public
 half to the registry account and publish the repository; tagged releases
-are then ingested automatically.
+are then ingested automatically. The release procedure itself — changelog
+promotion, tagging, release notes — is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Provider configuration
 
