@@ -295,14 +295,33 @@ func inspectNetwork(ctx context.Context, client *nerdctl.Client, name string) (*
 }
 
 func parseNetworkInspect(out string) (*networkInspect, error) {
-	var infos []networkInspect
-	if err := json.Unmarshal([]byte(out), &infos); err != nil {
-		return nil, fmt.Errorf("parsing network inspect output: %w", err)
+	infos, err := parseNetworkInspects(out)
+	if err != nil {
+		return nil, err
 	}
 	if len(infos) == 0 {
 		return nil, fmt.Errorf("empty network inspect result")
 	}
 	return &infos[0], nil
+}
+
+// inspectNetworks inspects several networks in one call, for the plural
+// nerdctl_networks data source. Callers read the name and ID from each
+// object, so the array order does not matter.
+func inspectNetworks(ctx context.Context, client *nerdctl.Client, names []string) ([]networkInspect, error) {
+	out, err := client.Run(ctx, append([]string{"network", "inspect"}, names...)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseNetworkInspects(out)
+}
+
+func parseNetworkInspects(out string) ([]networkInspect, error) {
+	var infos []networkInspect
+	if err := json.Unmarshal([]byte(out), &infos); err != nil {
+		return nil, fmt.Errorf("parsing network inspect output: %w", err)
+	}
+	return infos, nil
 }
 
 // ipv4Config returns the first IPv4 IPAM entry, which holds the subnet and
