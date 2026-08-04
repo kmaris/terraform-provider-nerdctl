@@ -371,6 +371,29 @@ data "nerdctl_volume" "existing" {
 }
 ```
 
+The plural data sources — `nerdctl_containers`, `nerdctl_images`,
+`nerdctl_volumes`, and `nerdctl_networks` — list objects instead of looking one
+up, each element carrying the same fields as its singular counterpart. They
+take zero or more repeatable `filter` blocks, passed straight through to
+`nerdctl <kind> ls --filter <name>=<value>` (nerdctl ANDs them and validates
+the keys). An empty data source lists everything:
+
+```hcl
+data "nerdctl_containers" "web" {
+  filter {
+    name   = "label"
+    values = ["tier=web"]
+  }
+  filter {
+    name   = "status"
+    values = ["running"]
+  }
+  # .containers is a list; each element has the nerdctl_container fields
+}
+
+data "nerdctl_volumes" "all" {} # no filter → every volume
+```
+
 `nerdctl_registry_image` instead reads from the remote registry (via
 `nerdctl manifest inspect`, no pull), exporting the manifest digest — key a
 `nerdctl_image`'s `triggers` on it to re-pull when the remote tag moves:

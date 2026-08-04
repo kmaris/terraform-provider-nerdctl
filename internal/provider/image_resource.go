@@ -328,6 +328,57 @@ func inspectImage(ctx context.Context, client *nerdctl.Client, name string) (ima
 	return imageInfo{ID: infos[0].ID, RepoDigest: firstRepoDigest(infos[0].RepoDigests)}, nil
 }
 
+// imageListItem is one image's identity, for the plural nerdctl_images data
+// source: its ID, the usable repo:tag references, and a usable digest
+// reference.
+type imageListItem struct {
+	ID         string
+	RepoTags   []string
+	RepoDigest string
+}
+
+// inspectImages inspects several images in one call. `image ls -q` yields
+// unique image IDs, so each item is one image (which may carry several tags).
+func inspectImages(ctx context.Context, client *nerdctl.Client, ids []string) ([]imageListItem, error) {
+	out, err := client.Run(ctx, append([]string{"image", "inspect"}, ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseImageInspects(out)
+}
+
+func parseImageInspects(out string) ([]imageListItem, error) {
+	var infos []struct {
+		ID          string   `json:"Id"`
+		RepoTags    []string `json:"RepoTags"`
+		RepoDigests []string `json:"RepoDigests"`
+	}
+	if err := json.Unmarshal([]byte(out), &infos); err != nil {
+		return nil, fmt.Errorf("parsing image inspect output: %w", err)
+	}
+	items := make([]imageListItem, 0, len(infos))
+	for _, i := range infos {
+		items = append(items, imageListItem{
+			ID:         i.ID,
+			RepoTags:   usableRefs(i.RepoTags),
+			RepoDigest: firstRepoDigest(i.RepoDigests),
+		})
+	}
+	return items, nil
+}
+
+// usableRefs drops the "<none>" placeholders nerdctl reports for untagged
+// images, leaving the real repo:tag references.
+func usableRefs(refs []string) []string {
+	out := []string{}
+	for _, r := range refs {
+		if r != "" && !strings.Contains(r, "<none>") {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // firstRepoDigest picks the first usable digest reference. containerd
 // assigns digests at build time, so even unpushed images have one; only
 // images without a repo name (e.g. loaded from an archive by ID) report

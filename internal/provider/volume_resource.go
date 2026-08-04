@@ -174,6 +174,7 @@ func (r *volumeResource) inspect(ctx context.Context, name string) (*volumeInspe
 // volumeInspect is the subset of `nerdctl volume inspect` output the
 // provider reads.
 type volumeInspect struct {
+	Name       string            `json:"Name"`
 	Mountpoint string            `json:"Mountpoint"`
 	Labels     map[string]string `json:"Labels"`
 }
@@ -184,12 +185,32 @@ func inspectVolume(ctx context.Context, client *nerdctl.Client, name string) (*v
 	if err != nil {
 		return nil, err
 	}
-	var infos []volumeInspect
-	if err := json.Unmarshal([]byte(out), &infos); err != nil {
-		return nil, fmt.Errorf("parsing volume inspect output: %w", err)
+	infos, err := parseVolumeInspects(out)
+	if err != nil {
+		return nil, err
 	}
 	if len(infos) == 0 {
 		return nil, fmt.Errorf("volume %s: empty inspect result", name)
 	}
 	return &infos[0], nil
+}
+
+// inspectVolumes inspects several volumes in one call, for the plural
+// nerdctl_volumes data source. nerdctl reports them as a JSON array; the
+// order is not guaranteed to match the requested names, so callers read the
+// name from each object rather than pairing by index.
+func inspectVolumes(ctx context.Context, client *nerdctl.Client, names []string) ([]volumeInspect, error) {
+	out, err := client.Run(ctx, append([]string{"volume", "inspect"}, names...)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseVolumeInspects(out)
+}
+
+func parseVolumeInspects(out string) ([]volumeInspect, error) {
+	var infos []volumeInspect
+	if err := json.Unmarshal([]byte(out), &infos); err != nil {
+		return nil, fmt.Errorf("parsing volume inspect output: %w", err)
+	}
+	return infos, nil
 }

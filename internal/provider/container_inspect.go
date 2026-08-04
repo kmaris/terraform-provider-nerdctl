@@ -16,6 +16,7 @@ import (
 // nerdctl/pkg/inspecttypes/dockercompat.
 type containerInspect struct {
 	ID    string `json:"Id"`
+	Name  string `json:"Name"`
 	Image string `json:"Image"`
 	State struct {
 		Status  string `json:"Status"`
@@ -83,14 +84,28 @@ type containerInspect struct {
 }
 
 func parseContainerInspect(out string) (*containerInspect, error) {
-	var infos []containerInspect
-	if err := json.Unmarshal([]byte(out), &infos); err != nil {
-		return nil, fmt.Errorf("parsing container inspect output: %w", err)
+	infos, err := parseContainerInspects(out)
+	if err != nil {
+		return nil, err
 	}
 	if len(infos) == 0 {
 		return nil, fmt.Errorf("empty container inspect result")
 	}
 	return &infos[0], nil
+}
+
+func parseContainerInspects(out string) ([]containerInspect, error) {
+	var infos []containerInspect
+	if err := json.Unmarshal([]byte(out), &infos); err != nil {
+		return nil, fmt.Errorf("parsing container inspect output: %w", err)
+	}
+	return infos, nil
+}
+
+// name reports the container's name without the leading slash the
+// dockercompat inspect output may carry.
+func (ci *containerInspect) name() string {
+	return strings.TrimPrefix(ci.Name, "/")
 }
 
 // restartPolicy recovers the --restart value. nerdctl stores it in the

@@ -134,9 +134,13 @@ func (p *nerdctlProvider) Actions(context.Context) []func() action.Action {
 func (p *nerdctlProvider) DataSources(context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewContainerDataSource,
+		NewContainersDataSource,
 		NewImageDataSource,
+		NewImagesDataSource,
 		NewRegistryImageDataSource,
 		NewVolumeDataSource,
+		NewVolumesDataSource,
 		NewNetworkDataSource,
+		NewNetworksDataSource,
 	}
 }

@@ -111,3 +111,102 @@ data "nerdctl_network" "test" {
 		},
 	})
 }
+
+// TestAccPluralDataSources creates one of each object tagged with a unique
+// per-run label, then reads them back through the plural (list) data sources
+// with a filter that narrows to just those objects, so the list lengths are
+// deterministic on a shared host.
+func TestAccPluralDataSources(t *testing.T) {
+	volName := testAccRandomName("tfacc-vol")
+	netName := testAccRandomName("tfacc-net")
+	ctrName := testAccRandomName("tfacc-ctr")
+	group := testAccRandomName("grp") // unique label value isolating this run
+
+	config := testAccProviderConfig() + fmt.Sprintf(`
+resource "nerdctl_image" "nginx" {
+  name = "nginx:alpine"
+}
+
+resource "nerdctl_volume" "test" {
+  name   = %[1]q
+  labels = { "tfacc_group" = %[4]q }
+}
+
+resource "nerdctl_network" "test" {
+  name   = %[2]q
+  subnet = "10.120.0.0/24"
+  labels = { "tfacc_group" = %[4]q }
+}
+
+resource "nerdctl_container" "test" {
+  name   = %[3]q
+  image  = nerdctl_image.nginx.name
+  labels = { "tfacc_group" = %[4]q }
+}
+
+data "nerdctl_volumes" "test" {
+  filter {
+    name   = "label"
+    values = ["tfacc_group=%[4]s"]
+  }
+  depends_on = [nerdctl_volume.test]
+}
+
+data "nerdctl_networks" "test" {
+  filter {
+    name   = "label"
+    values = ["tfacc_group=%[4]s"]
+  }
+  depends_on = [nerdctl_network.test]
+}
+
+data "nerdctl_containers" "test" {
+  filter {
+    name   = "label"
+    values = ["tfacc_group=%[4]s"]
+  }
+  depends_on = [nerdctl_container.test]
+}
+
+data "nerdctl_images" "test" {
+  filter {
+    name   = "reference"
+    values = ["nginx:alpine"]
+  }
+  depends_on = [nerdctl_image.nginx]
+}
+`, volName, netName, ctrName, group)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy: testAccComposeGone(
+			testAccCheckGone(t, "volume", volName),
+			testAccCheckGone(t, "network", netName),
+			testAccCheckGone(t, "container", ctrName),
+			testAccCheckGone(t, "image", "nginx:alpine"),
+		),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("data.nerdctl_volumes.test", "volumes.#", "1"),
+					resource.TestCheckResourceAttr("data.nerdctl_volumes.test", "volumes.0.name", volName),
+					resource.TestCheckResourceAttr("data.nerdctl_volumes.test", "volumes.0.labels.tfacc_group", group),
+
+					resource.TestCheckResourceAttr("data.nerdctl_networks.test", "networks.#", "1"),
+					resource.TestCheckResourceAttr("data.nerdctl_networks.test", "networks.0.name", netName),
+					resource.TestCheckResourceAttr("data.nerdctl_networks.test", "networks.0.subnet", "10.120.0.0/24"),
+
+					resource.TestCheckResourceAttr("data.nerdctl_containers.test", "containers.#", "1"),
+					resource.TestCheckResourceAttr("data.nerdctl_containers.test", "containers.0.name", ctrName),
+					resource.TestCheckResourceAttr("data.nerdctl_containers.test", "containers.0.image", "nginx:alpine"),
+					resource.TestCheckResourceAttr("data.nerdctl_containers.test", "containers.0.running", "true"),
+
+					resource.TestCheckResourceAttr("data.nerdctl_images.test", "images.#", "1"),
+					resource.TestCheckResourceAttrPair("data.nerdctl_images.test", "images.0.id", "nerdctl_image.nginx", "id"),
+				),
+			},
+		},
+	})
+}
