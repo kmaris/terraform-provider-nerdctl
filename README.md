@@ -56,6 +56,12 @@ provider_installation {
 }
 ```
 
+macOS has no native containerd, so the provider needs a Linux VM to talk
+to. Lima's default template provisions rootless containerd and nerdctl and
+exposes them over ssh; see the
+[macOS with Lima guide](docs/guides/macos-lima.md) for the instance setup
+and the matching provider block.
+
 Registry-style docs live in `docs/`, generated from schema descriptions,
 the snippets under `examples/provider`, `examples/resources`, and
 `examples/data-sources`, and the page templates in `templates/` (the
